@@ -6,7 +6,7 @@
 
 ## 下载
 
-到右边的 [Releases](../../releases/latest) 下载最新版本：
+打开[下载页](https://github.com/MILESMAKMAK/hyperlist-releases/releases)，选择适合你电脑的安装包。
 
 | 系统 | 文件 | 说明 |
 |---|---|---|
