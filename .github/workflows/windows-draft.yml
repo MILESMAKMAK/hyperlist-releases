@@ -1,0 +1,65 @@
+name: Prepare Windows draft
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Private release branch, main, or full SHA at the tip of one of those branches
+        required: true
+        type: string
+      unit:
+        description: Run the full Python unit suite before building
+        type: boolean
+        default: true
+
+permissions: {}
+concurrency:
+  group: windows-release-draft
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1476812209' &&
+      github.repository == 'MILESMAKMAK/hyperlist-releases' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '134259006' &&
+      github.triggering_actor == 'MILESMAKMAK'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    environment: windows-release
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - name: Require normal log mode
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_DEBUG -eq '1') { throw 'Turn off debug logging before dispatching.' }
+      - name: Get public release automation
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Resolve and fetch the private release source
+        env:
+          SOURCE_READ_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
+          SOURCE_REF: ${{ inputs.ref }}
+        run: python -I .github/scripts/windows_draft.py fetch
+      - name: Unit tests
+        if: inputs.unit
+        run: python -I .github/scripts/windows_draft.py unit
+      - name: Build and protect the installer
+        env:
+          HYPERLIST_GOOGLE_DESKTOP_CLIENT_JSON: ${{ secrets.HYPERLIST_GOOGLE_DESKTOP_CLIENT_JSON }}
+        run: python -I .github/scripts/windows_draft.py build
+      - name: Verify the installed client and stage the two files
+        run: python -I .github/scripts/windows_draft.py verify
+      - name: Create a new draft and verify both assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I .github/scripts/windows_draft.py draft
