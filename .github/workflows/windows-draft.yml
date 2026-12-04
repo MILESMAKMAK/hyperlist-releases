@@ -59,6 +59,8 @@ jobs:
         run: python -I .github/scripts/windows_draft.py build
       - name: Verify the installed client and stage the two files
         run: python -I .github/scripts/windows_draft.py verify
+      - name: Installed onboarding, saved defaults and Tencent Meeting QR
+        run: python -I .github/scripts/windows_draft.py ui
       - name: Create a new draft and verify both assets
         env:
           GH_TOKEN: ${{ github.token }}

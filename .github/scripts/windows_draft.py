@@ -20,6 +20,9 @@ BASE = Path(os.environ["RUNNER_TEMP"]) / "hyperlist-release"
 SOURCE = BASE / "source"
 DIST = SOURCE / "dist"
 PYTHON = sys.executable
+QA = BASE / "acceptance"
+QA_COMMIT = "06c3aab786bebd601be95bb6c8b070d44fc1a269"
+UI_STAGES = ("guide_defaults", "guide_review", "source_deferral", "tencent_qr", "account_switch", "installed_ui")
 
 
 def require(condition, message):
@@ -32,7 +35,7 @@ def mask(value):
     print("::add-mask::" + escaped, flush=True)
 
 
-def run(label, argv, *, cwd=None, extra=None, capture=False):
+def run(label, argv, *, cwd=None, extra=None, capture=False, ui_receipt=False):
     # Child processes get neither Actions workflow command files nor credentials for other stages.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("ACTIONS_", "GITHUB_", "GH_", "GIT_TRACE", "GIT_CONFIG_"))
@@ -40,7 +43,13 @@ def run(label, argv, *, cwd=None, extra=None, capture=False):
     env.update(PIP_NO_CACHE_DIR="1", GIT_TERMINAL_PROMPT="0")
     env.update(extra or {})
     proc = subprocess.run(argv, cwd=cwd or SOURCE, env=env, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE if capture else subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          stdout=subprocess.PIPE if capture or ui_receipt else subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if ui_receipt:
+        lines = proc.stdout.decode("utf-8", errors="replace").splitlines()
+        for stage in UI_STAGES:
+            passed = lines.count(stage + " PASS") == 1
+            print(stage, "PASS" if passed else "UNVERIFIED", flush=True)
+        require(lines == [stage + " PASS" for stage in UI_STAGES], "Installed UI acceptance incomplete.")
     require(proc.returncode == 0, f"{label} failed (exit {proc.returncode}).")
     return proc.stdout.decode("utf-8-sig").strip() if capture else None
 
@@ -72,6 +81,11 @@ def fetch():
     run("Fetch release", ["git", "fetch", "--no-tags", "--depth=1", REMOTE, commit], extra=auth)
     run("Check out release", ["git", "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", "FETCH_HEAD"])
     require(run("Read HEAD", ["git", "rev-parse", "HEAD"], capture=True) == commit, "Source SHA differs.")
+    # Use a separately pinned private QA checkout. It is never copied into the installer.
+    run("Fetch acceptance suite", ["git", "fetch", "--no-tags", "--depth=1", REMOTE, QA_COMMIT], extra=auth)
+    run("Isolate acceptance suite", ["git", "worktree", "add", "--detach", QA, QA_COMMIT])
+    require(run("Check acceptance identity", ["git", "rev-parse", "HEAD"], cwd=QA, capture=True) == QA_COMMIT,
+            "Unexpected acceptance revision.")
     (BASE / "sha").write_text(commit, encoding="ascii")
     print("Verified source", commit)
 
@@ -154,6 +168,14 @@ def verify():
     print("Verified installed version", version, "x64", commit, "bytes", asset.stat().st_size, "SHA-256", digest)
 
 
+def installed_ui():
+    _, commit = release_id()
+    run("Prepare isolated UI dependencies", [PYTHON, "-m", "pip", "install", "./cloud",
+        "playwright", "tzdata", "pillow", "zxing-cpp", "PyYAML"])
+    run("Installed UI", [PYTHON, "-I", QA / "windows/installed_ui_receipt.py"], cwd=QA,
+        extra={"GITHUB_SHA": commit}, ui_receipt=True)
+
+
 def draft():
     version, commit = release_id()
     out = BASE / "out"
@@ -178,7 +200,7 @@ def draft():
 
 if __name__ == "__main__":
     try:
-        {"fetch": fetch, "unit": unit, "build": build, "verify": verify, "draft": draft}[sys.argv[1]]()
+        {"fetch": fetch, "unit": unit, "build": build, "verify": verify, "ui": installed_ui, "draft": draft}[sys.argv[1]]()
     except Exception:
         # Private file contents, external tool messages and tracebacks must not enter a public log.
         raise SystemExit("Release step could not finish. Inspect this stage in a private environment.") from None
