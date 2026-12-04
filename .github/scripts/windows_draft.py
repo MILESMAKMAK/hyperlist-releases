@@ -21,7 +21,7 @@ SOURCE = BASE / "source"
 DIST = SOURCE / "dist"
 PYTHON = sys.executable
 QA = BASE / "acceptance"
-QA_COMMIT = "1d2a88151759f2907f26e98c80c9f3e9078b1fe7"
+QA_COMMIT = "3cb648a904c94a97a1c3b24efa882f5d86ed185e"
 UI_STAGES = ("guide_defaults", "guide_review", "source_deferral", "tencent_qr", "account_switch", "installed_ui")
 
 
@@ -60,7 +60,8 @@ def run(label, argv, *, cwd=None, extra=None, capture=False, ui_receipt=False, u
             print(stage, "PASS" if passed else "UNVERIFIED", flush=True)
         if proc.returncode:
             for line in lines:
-                if re.fullmatch(r"UI check [a-f0-9]{16} FAIL", line):
+                diagnostic = r"QR state links=[01]{4} dom=(?:absent|collapsed|form|panel) polls=[0-9]{1,3} reply=(?:none|unreadable|error|busy|authenticated|ended) url=(?:absent|other|official)"
+                if re.fullmatch(r"UI check [a-f0-9]{16} FAIL", line) or re.fullmatch(diagnostic, line):
                     print(line, flush=True)
         require(lines == [stage + " PASS" for stage in UI_STAGES], "Installed UI acceptance incomplete.")
     require(proc.returncode == 0, f"{label} failed (exit {proc.returncode}).")
