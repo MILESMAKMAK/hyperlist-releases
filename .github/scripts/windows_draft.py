@@ -155,7 +155,7 @@ def verify():
         "Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($p + [IO.Path]::DirectorySeparatorChar, "
         "[StringComparison]::OrdinalIgnoreCase) -and $_.CommandLine -like '*agent_matrix*' } | "
         "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"])
-    run("Installed package protection", [app / "python/python.exe", "-I", "tools/protect.py", "check", app])
+    run("Installed package protection", [app / "python/python.exe", "-I", "-X", "utf8", "tools/protect.py", "check", app])
     run("Installed runtime repair", [PYTHON, "windows/runtime_check_test.py", app])
     powershell("Installed startup and isolated login smoke", "windows/smoke.ps1", "-App", str(app))
     require(sha256(exe) == digest, "Installer changed after its validation.")
