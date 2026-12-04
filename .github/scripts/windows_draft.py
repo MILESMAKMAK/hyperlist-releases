@@ -21,7 +21,7 @@ SOURCE = BASE / "source"
 DIST = SOURCE / "dist"
 PYTHON = sys.executable
 QA = BASE / "acceptance"
-QA_COMMIT = "06c3aab786bebd601be95bb6c8b070d44fc1a269"
+QA_COMMIT = "1d2a88151759f2907f26e98c80c9f3e9078b1fe7"
 UI_STAGES = ("guide_defaults", "guide_review", "source_deferral", "tencent_qr", "account_switch", "installed_ui")
 
 
@@ -58,6 +58,10 @@ def run(label, argv, *, cwd=None, extra=None, capture=False, ui_receipt=False, u
         for stage in UI_STAGES:
             passed = lines.count(stage + " PASS") == 1
             print(stage, "PASS" if passed else "UNVERIFIED", flush=True)
+        if proc.returncode:
+            for line in lines:
+                if re.fullmatch(r"UI check [a-f0-9]{16} FAIL", line):
+                    print(line, flush=True)
         require(lines == [stage + " PASS" for stage in UI_STAGES], "Installed UI acceptance incomplete.")
     require(proc.returncode == 0, f"{label} failed (exit {proc.returncode}).")
     return proc.stdout.decode("utf-8-sig").strip() if capture else None
