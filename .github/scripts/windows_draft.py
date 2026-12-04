@@ -35,7 +35,14 @@ def mask(value):
     print("::add-mask::" + escaped, flush=True)
 
 
-def run(label, argv, *, cwd=None, extra=None, capture=False, ui_receipt=False):
+def report_unit_failures(output):
+    # unittest formats these headings for failures/errors. Only emit a fixed result and a test code.
+    for heading in re.finditer(rb"^(FAIL|ERROR): ([^\r\n]+)$", output.replace(b"\r\n", b"\n"), re.MULTILINE):
+        case_id = hashlib.sha256(heading[2]).hexdigest()[:16]
+        print("Unit check", case_id, "FAIL" if heading[1] == b"FAIL" else "ERROR", flush=True)
+
+
+def run(label, argv, *, cwd=None, extra=None, capture=False, ui_receipt=False, unit_receipt=False):
     # Child processes get neither Actions workflow command files nor credentials for other stages.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("ACTIONS_", "GITHUB_", "GH_", "GIT_TRACE", "GIT_CONFIG_"))
@@ -43,7 +50,9 @@ def run(label, argv, *, cwd=None, extra=None, capture=False, ui_receipt=False):
     env.update(PIP_NO_CACHE_DIR="1", GIT_TERMINAL_PROMPT="0")
     env.update(extra or {})
     proc = subprocess.run(argv, cwd=cwd or SOURCE, env=env, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE if capture or ui_receipt else subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          stdout=subprocess.PIPE if capture or ui_receipt else subprocess.DEVNULL, stderr=subprocess.PIPE if unit_receipt else subprocess.DEVNULL)
+    if unit_receipt and proc.returncode:
+        report_unit_failures(proc.stderr)
     if ui_receipt:
         lines = proc.stdout.decode("utf-8", errors="replace").splitlines()
         for stage in UI_STAGES:
@@ -99,7 +108,7 @@ def unit():
     python = scripts / "python.exe"
     env = {"PATH": str(scripts) + os.pathsep + os.environ["PATH"], "VIRTUAL_ENV": str(venv)}
     run("Install unit dependencies", [python, "-m", "pip", "install", "-e", ".[windows]"], cwd=suite, extra=env)
-    run("Python unit suite", [python, "-m", "unittest", "discover", "-s", "tests"], cwd=suite, extra=env)
+    run("Python unit suite", [python, "-m", "unittest", "discover", "-s", "tests"], cwd=suite, extra=env, unit_receipt=True)
 
 
 def powershell(label, script, *args, extra=None):
