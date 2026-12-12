@@ -21,7 +21,7 @@ SOURCE = BASE / "source"
 DIST = SOURCE / "dist"
 PYTHON = sys.executable
 QA = BASE / "acceptance"
-QA_COMMIT = "fce2f5155b8fb936898b1c72a4f39c3c03c8b909"
+QA_COMMIT = "2b7f875885d5f9fbeef34ec3d0edd76df48bb3bf"
 UI_STAGES = ("guide_defaults", "guide_review", "source_deferral", "tencent_qr", "account_switch", "installed_ui")
 
 
